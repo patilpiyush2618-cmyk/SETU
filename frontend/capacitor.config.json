@@ -1,0 +1,15 @@
+{
+  "appId": "in.gov.setu.family",
+  "appName": "SETU",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "launchAutoHide": true,
+      "backgroundColor": "#17382f"
+    }
+  }
+}

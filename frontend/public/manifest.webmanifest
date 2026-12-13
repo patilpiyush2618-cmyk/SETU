@@ -1,0 +1,19 @@
+{
+  "name": "SETU - Indian Armed Forces Family Network",
+  "short_name": "SETU",
+  "description": "Secure support and community network for Indian armed forces families",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#17382f",
+  "background_color": "#f6f7f2",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

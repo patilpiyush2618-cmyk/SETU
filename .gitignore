@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+release/
+*.aab
+*.apk
+*.ipa
+*.dmg
+*.app
+
+# Native signing and local state
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+android/.gradle/
+android/local.properties
+ios/DerivedData/
+ios/Pods/
+
+# Uploads and runtime files
+backend/uploads/*
+!backend/uploads/.gitkeep
+*.log
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
