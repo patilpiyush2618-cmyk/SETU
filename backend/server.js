@@ -97,8 +97,17 @@ seedSupportContent();
 const app = express();
 
 app.use(express.json({ limit: "1mb" }));
+const allowedOrigins = [
+  "https://patilpiyush2618-cmyk.github.io",
+  "http://127.0.0.1:5173",
+  "http://localhost:5173",
+  ...(process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(",").map((url) => url.trim()).filter(Boolean) : [])
+];
 app.use(cors({
-  origin: process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(",") : true,
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("Origin is not allowed"));
+  },
   credentials: true
 }));
 app.use(helmet());
@@ -124,7 +133,7 @@ const PORT = process.env.PORT || 5000;
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(",") : true,
+    origin: allowedOrigins,
     methods: ["GET", "POST"]
   }
 });

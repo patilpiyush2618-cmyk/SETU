@@ -15,7 +15,7 @@ const resources = [
 ]
 
 const API_URL = import.meta.env.VITE_API_URL ||
-  (window.location.hostname.endsWith('github.io') ? 'https://setu-dcfh5rd6e07s73cno3kg.onrender.com' : 'http://127.0.0.1:5000')
+  (window.location.hostname.endsWith('github.io') ? 'https://setu-pw5w.onrender.com' : 'http://127.0.0.1:5000')
 const initialGroups = [
   { key: 'deployment-support', title: 'Deployment Support', location: 'Pan-India', memberCount: 0, tone: 'sage', icon: '✦' },
   { key: 'pcs-moving', title: 'Posting & Relocation Circle', location: 'Delhi Cantonment', memberCount: 0, tone: 'gold', icon: '⌂' },
@@ -66,7 +66,11 @@ function AuthModal({ mode, onClose, onSuccess }) {
       localStorage.setItem('setu-token', data.token)
       onSuccess({ name: data.name, role: data.role, id: data._id, verificationStatus: data.verificationStatus })
     } catch (authError) {
-      setError(authError.message || 'Unable to continue')
+      setError(
+        authError.message === 'Failed to fetch'
+          ? 'SETU server is not reachable. Please wait a moment and try again.'
+          : authError.message || 'Unable to continue'
+      )
       setLoading(false)
     } finally {
       setLoading(false)
