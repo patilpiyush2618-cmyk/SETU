@@ -61,6 +61,47 @@ function AuthModal({ mode, onClose, onSuccess }) {
     const city = form.get('city')
     setLoading(true)
     setError('')
+
+    if (window.location.hostname.endsWith('github.io')) {
+      const accounts = getTrialAccounts()
+      const normalizedEmail = String(email).toLowerCase().trim()
+
+      if (mode === 'signup') {
+        if (accounts.some((account) => account.email === normalizedEmail)) {
+          setError('This email already has a trial account on this device.')
+          setLoading(false)
+          return
+        }
+
+        const profile = {
+          id: `trial-${Date.now()}`,
+          name: String(name),
+          email: normalizedEmail,
+          role: role.toLowerCase(),
+          city: String(city),
+          verificationStatus: 'trial',
+          passwordHash: await hashTrialPassword(String(password)),
+        }
+        localStorage.setItem('setu-trial-accounts', JSON.stringify([...accounts, profile]))
+        localStorage.setItem('setu-user', JSON.stringify(profile))
+        localStorage.setItem('setu-token', `trial-${profile.id}`)
+        onSuccess(profile)
+        setLoading(false)
+        return
+      }
+
+      const account = accounts.find((item) => item.email === normalizedEmail)
+      if (account && account.passwordHash === await hashTrialPassword(String(password))) {
+        localStorage.setItem('setu-user', JSON.stringify(account))
+        localStorage.setItem('setu-token', `trial-${account.id}`)
+        onSuccess(account)
+      } else {
+        setError('No trial account was found for this email and password on this device.')
+      }
+      setLoading(false)
+      return
+    }
+
     try {
       const controller = new AbortController()
       const timeoutId = window.setTimeout(() => controller.abort(), 15000)
