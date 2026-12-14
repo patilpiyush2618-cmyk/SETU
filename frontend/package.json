@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "SETU Indian Armed Forces Family Support Network",
-  "author": "SETU",
+  "author": "Auraverse Web Studio (Piyush Patil)",
   "type": "module",
   "main": "electron-main.cjs",
   "scripts": {

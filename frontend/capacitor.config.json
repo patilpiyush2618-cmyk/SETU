@@ -1,6 +1,6 @@
 {
   "appId": "in.gov.setu.family",
-  "appName": "SETU",
+  "appName": "SETU - Auraverse Web Studio",
   "webDir": "dist",
   "server": {
     "androidScheme": "https"

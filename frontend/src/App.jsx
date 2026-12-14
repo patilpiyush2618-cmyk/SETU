@@ -9,9 +9,9 @@ import {
 import './App.css'
 
 const resources = [
-  { icon: '🏠', category: 'Relocation', title: 'Posting & Relocation Guide', text: 'Transfer planning, family housing, ration card and travel support.', meta: 'Indian Army welfare guides' },
-  { icon: '🎓', category: 'Education', title: 'School & Education', text: 'Army schools, PM scholarship, admissions and education assistance.', meta: 'Verified schemes' },
-  { icon: '💚', category: 'Wellness', title: 'Mental Health Support', text: 'Tele-MANAS counselling and mental wellness resources across India.', meta: 'Government support' },
+  { icon: '🏠', category: 'Relocation', title: 'Posting & Relocation Guide', text: 'Transfer planning, family housing, ration card and travel support.', meta: 'Indian Army welfare guides', sourceUrl: 'https://ksb.gov.in/', contactUrl: 'https://desw.gov.in/' },
+  { icon: '🎓', category: 'Education', title: 'School & Education', text: 'Army schools, PM scholarship, admissions and education assistance.', meta: 'Verified schemes', sourceUrl: 'https://www.education.gov.in/scholarships-education-loan-0', contactUrl: 'https://aps-csb.in/' },
+  { icon: '💚', category: 'Wellness', title: 'Mental Health Support', text: 'Tele-MANAS counselling and mental wellness resources across India.', meta: 'Government support', sourceUrl: 'https://telemanas.mohfw.gov.in/', contactUrl: 'tel:14416' },
 ]
 
 const API_URL = import.meta.env.VITE_API_URL ||
@@ -474,7 +474,10 @@ function App() {
             </div>
             <div className="resource-grid">
               {(liveResources.length ? liveResources : resources).slice(0, 3).map((item) => (
-                <article className="resource-card" key={item.title}>
+                <article className="resource-card" key={item.title} onClick={() => {
+                  const url = item.sourceUrl || item.contactUrl
+                  if (url) window.open(url, url.startsWith('tel:') ? '_self' : '_blank', 'noopener,noreferrer')
+                }}>
                   <div className="resource-icon">{item.icon || '◆'}</div>
                   <small>{item.category}</small>
                   <h3>{item.title}</h3>
@@ -568,7 +571,7 @@ function App() {
               </section>
             </div>
           )}
-          {active === 'Resources' && <div className="resource-grid page-grid">{(liveResources.length ? liveResources : resources).map(r => <article className="resource-card" key={r.title}><div className="resource-icon">{r.icon || '◆'}</div><small>{r.category}</small><h3>{r.title}</h3><p>{r.description || r.text}</p>{r.sourceUrl || r.contactUrl ? <a className="join-wide resource-link" href={r.sourceUrl || r.contactUrl} target="_blank" rel="noreferrer">Open official resource</a> : null}</article>)}</div>}
+          {active === 'Resources' && <div className="resource-grid page-grid">{(liveResources.length ? liveResources : resources).map(r => <article className="resource-card" key={r.title}><div className="resource-icon">{r.icon || '◆'}</div><small>{r.category}</small><h3>{r.title}</h3><p>{r.description || r.text}</p>{r.sourceUrl || r.contactUrl ? <a className="join-wide resource-link" href={r.sourceUrl || r.contactUrl} target={String(r.sourceUrl || r.contactUrl).startsWith('tel:') ? undefined : '_blank'} rel="noreferrer">Open official resource</a> : null}</article>)}</div>}
           {active === 'Events' && <div className="event-list">{liveEvents.length ? liveEvents.map(event => {
             const date = new Date(event.startsAt)
             return <article key={event._id}><div className="date"><b>{date.getDate()}</b><span>{date.toLocaleString('en', { month: 'short' }).toUpperCase()}</span></div><div><small>{event.location}</small><h3>{event.title}</h3><p><FiClock /> {date.toLocaleString()}</p></div>{event.registrationUrl ? <a className="event-button" href={event.registrationUrl} target="_blank" rel="noreferrer">Reserve spot</a> : <button onClick={async () => {
@@ -585,8 +588,8 @@ function App() {
 
       <footer>
         <Brand compact />
-        <p>SETU — one network. Every stage of armed forces family life in India.</p>
-        <div><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="tel:112">Emergency</a></div>
+        <p>SETU - PROJECT BY AURAVERSE WEB STUDIO (PIYUSH PATIL)<br />One network. Every stage of armed forces family life in India.</p>
+        <div><a href={`${import.meta.env.BASE_URL}privacy.html`}>Privacy</a><a href={`${import.meta.env.BASE_URL}terms.html`}>Terms</a><a href="tel:112">Emergency</a></div>
       </footer>
 
       {authMode && <AuthModal mode={authMode} onClose={() => setAuthMode(null)} onSuccess={loginSuccess} />}
