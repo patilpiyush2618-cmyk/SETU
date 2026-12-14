@@ -222,6 +222,7 @@ function App() {
   const [adminOpen, setAdminOpen] = useState(false)
   const [communityMembers, setCommunityMembers] = useState([])
   const [chatError, setChatError] = useState('')
+  const [messageMenu, setMessageMenu] = useState(null)
   const [liveResources, setLiveResources] = useState([])
   const [liveEvents, setLiveEvents] = useState([])
   const [adminData, setAdminData] = useState(null)
@@ -375,6 +376,46 @@ function App() {
     }
     if (!joinedCommunities.includes(selectedCommunity.key)) return
     const token = localStorage.getItem('setu-token')
+    if (token?.startsWith('trial-')) {
+      let trialUrl = ''
+      if (attachment) {
+        trialUrl = await new Promise((resolve) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result)
+          reader.readAsDataURL(attachment)
+        })
+      }
+
+      const message = {
+        id: `trial-${Date.now()}`,
+        name: user.name,
+        text,
+        time: new Date().toISOString(),
+        mine: true,
+        attachment: attachment ? {
+          name: attachment.name,
+          url: trialUrl,
+          mimeType: attachment.type,
+          size: attachment.size,
+          kind: attachment.type.startsWith('audio/') ? 'audio' : 'file',
+        } : null,
+      }
+
+      setChatMessages((current) => {
+        const key = selectedCommunity.key
+        const localMessages = [...(current[key] || []), message]
+        try {
+          const saved = JSON.parse(localStorage.getItem('setu-trial-messages') || '{}')
+          localStorage.setItem('setu-trial-messages', JSON.stringify({ ...saved, [key]: localMessages }))
+        } catch {
+          setChatError('This attachment is too large for browser storage.')
+        }
+        return { ...current, [key]: localMessages }
+      })
+      setAttachment(null)
+      setChatMessage('')
+      return
+    }
     if (attachment) {
       if (token?.startsWith('trial-')) {
         const url = URL.createObjectURL(attachment)
@@ -518,6 +559,12 @@ function App() {
 
   const runAdminAction = async (action, memberId) => {
     const token = localStorage.getItem('setu-token')
+    if (token?.startsWith('trial-')) {
+      setChatError(action === 'promote'
+        ? 'Trial mode: member promotion is available after the backend is deployed.'
+        : 'Trial mode: community member removal is local-only.')
+      return
+    }
     const url = action === 'promote'
       ? `${API_URL}/api/communities/${selectedCommunity.key}/admin/promote/${memberId}`
       : `${API_URL}/api/communities/${selectedCommunity.key}/admin/remove/${memberId}`
@@ -528,10 +575,16 @@ function App() {
   const deleteCommunityMessage = async (messageId) => {
     const token = localStorage.getItem('setu-token')
     if (token?.startsWith('trial-')) {
-      setChatMessages((current) => ({
-        ...current,
-        [selectedCommunity.key]: (current[selectedCommunity.key] || []).filter((message) => message.id !== messageId)
-      }))
+      setChatMessages((current) => {
+        const nextMessages = (current[selectedCommunity.key] || []).filter((message) => message.id !== messageId)
+        const saved = JSON.parse(localStorage.getItem('setu-trial-messages') || '{}')
+        localStorage.setItem('setu-trial-messages', JSON.stringify({
+          ...saved,
+          [selectedCommunity.key]: nextMessages
+        }))
+        return { ...current, [selectedCommunity.key]: nextMessages }
+      })
+      setMessageMenu(null)
       return
     }
     await fetch(`${API_URL}/api/communities/${selectedCommunity.key}/messages/${messageId}`, {
@@ -738,7 +791,15 @@ function App() {
                 {chatError && <div className="chat-error"><FiAlertCircle /><span>{chatError}</span><button onClick={() => setChatError('')} aria-label="Dismiss"><FiX /></button></div>}
                 <div className="chat-messages" aria-live="polite">
                   {(chatMessages[selectedCommunity.key] || []).map((message) => (
-                    <article className={`chat-message ${message.mine ? 'chat-message--mine' : ''}`} key={message.id}>
+                    <article
+                      className={`chat-message ${message.mine ? 'chat-message--mine' : ''}`}
+                      key={message.id}
+                      onContextMenu={(event) => {
+                        if (!message.mine && !selectedCommunity.isAdmin) return
+                        event.preventDefault()
+                        setMessageMenu({ id: message.id, x: event.clientX, y: event.clientY })
+                      }}
+                    >
                       <div className="message-avatar">{message.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</div>
                       <div className="message-body">
                         <div><strong>{message.name}</strong><time>{message.time}</time></div>
@@ -753,10 +814,21 @@ function App() {
                           </div>
                         )}
                       </div>
-                      {selectedCommunity.isAdmin && <button className="delete-message" onClick={() => deleteCommunityMessage(message.id)} aria-label="Delete message"><FiTrash2 /></button>}
+                      {(message.mine || selectedCommunity.isAdmin) && (
+                        <button
+                          className="delete-message"
+                          onClick={(event) => setMessageMenu({ id: message.id, x: event.clientX, y: event.clientY })}
+                          aria-label="Message options"
+                        ><FiMoreVertical /></button>
+                      )}
                     </article>
                   ))}
                 </div>
+                {messageMenu && (
+                  <div className="message-delete-menu" style={{ left: messageMenu.x, top: messageMenu.y }}>
+                    <button onClick={() => deleteCommunityMessage(messageMenu.id)}><FiTrash2 /> Delete message</button>
+                  </div>
+                )}
                 <form className="chat-compose" onSubmit={sendChatMessage}>
                   {attachment && <div className="attachment-preview"><FiPaperclip /><span>{attachment.name}</span><button type="button" onClick={() => setAttachment(null)} aria-label="Remove attachment"><FiX /></button></div>}
                   <input
