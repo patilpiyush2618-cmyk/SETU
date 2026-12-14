@@ -49,9 +49,12 @@ function AuthModal({ mode, onClose, onSuccess }) {
     setLoading(true)
     setError('')
     try {
+      const controller = new AbortController()
+      const timeoutId = window.setTimeout(() => controller.abort(), 15000)
       const response = await fetch(`${API_URL}/api/auth/${mode === 'login' ? 'login' : 'register'}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           name: name || 'Alex Morgan',
           email,
@@ -61,16 +64,17 @@ function AuthModal({ mode, onClose, onSuccess }) {
           verificationReference,
         }),
       })
+      window.clearTimeout(timeoutId)
       const data = await response.json()
       if (!response.ok) throw new Error(data.message || 'Unable to continue')
       localStorage.setItem('setu-token', data.token)
       onSuccess({ name: data.name, role: data.role, id: data._id, verificationStatus: data.verificationStatus })
     } catch (authError) {
-      setError(
-        authError.message === 'Failed to fetch'
-          ? 'SETU server is not reachable. Please wait a moment and try again.'
-          : authError.message || 'Unable to continue'
-      )
+      setError(authError.name === 'AbortError'
+        ? 'Server did not respond within 15 seconds. The backend may be starting or unavailable.'
+        : authError.message === 'Failed to fetch'
+          ? 'Unable to connect to the SETU server. Please try again shortly.'
+          : authError.message || 'Unable to continue')
       setLoading(false)
     } finally {
       setLoading(false)
