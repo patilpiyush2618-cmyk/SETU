@@ -34,6 +34,20 @@ function Brand({ compact = false }) {
   )
 }
 
+const hashTrialPassword = async (password) => {
+  const bytes = new TextEncoder().encode(password)
+  const digest = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+const getTrialAccounts = () => {
+  try {
+    return JSON.parse(localStorage.getItem('setu-trial-accounts') || '[]')
+  } catch {
+    return []
+  }
+}
+
 function AuthModal({ mode, onClose, onSuccess }) {
   const [role, setRole] = useState('Spouse')
   const [loading, setLoading] = useState(false)
@@ -45,7 +59,6 @@ function AuthModal({ mode, onClose, onSuccess }) {
     const password = form.get('password')
     const name = form.get('name')
     const city = form.get('city')
-    const verificationReference = form.get('verificationReference')
     setLoading(true)
     setError('')
     try {
@@ -61,7 +74,6 @@ function AuthModal({ mode, onClose, onSuccess }) {
           password,
           role: role.toLowerCase(),
           city,
-          verificationReference,
         }),
       })
       window.clearTimeout(timeoutId)
@@ -70,11 +82,47 @@ function AuthModal({ mode, onClose, onSuccess }) {
       localStorage.setItem('setu-token', data.token)
       onSuccess({ name: data.name, role: data.role, id: data._id, verificationStatus: data.verificationStatus })
     } catch (authError) {
-      setError(authError.name === 'AbortError'
-        ? 'Server did not respond within 15 seconds. The backend may be starting or unavailable.'
-        : authError.message === 'Failed to fetch'
-          ? 'Unable to connect to the SETU server. Please try again shortly.'
-          : authError.message || 'Unable to continue')
+      const isNetworkError = authError.name === 'AbortError' ||
+        authError.message === 'Failed to fetch'
+
+      if (isNetworkError) {
+        const accounts = getTrialAccounts()
+        if (mode === 'signup') {
+          const normalizedEmail = String(email).toLowerCase().trim()
+          if (accounts.some((account) => account.email === normalizedEmail)) {
+            setError('This email already has a trial account on this device.')
+          } else {
+            const profile = {
+              id: `trial-${Date.now()}`,
+              name: String(name),
+              email: normalizedEmail,
+              role: role.toLowerCase(),
+              city: String(city),
+              verificationStatus: 'trial',
+              passwordHash: await hashTrialPassword(String(password)),
+            }
+            localStorage.setItem('setu-trial-accounts', JSON.stringify([...accounts, profile]))
+            localStorage.setItem('setu-user', JSON.stringify(profile))
+            localStorage.setItem('setu-token', `trial-${Date.now()}`)
+            onSuccess(profile)
+            setLoading(false)
+            return
+          }
+        } else {
+          const normalizedEmail = String(email).toLowerCase().trim()
+          const account = accounts.find((item) => item.email === normalizedEmail)
+          if (account && account.passwordHash === await hashTrialPassword(String(password))) {
+            localStorage.setItem('setu-user', JSON.stringify(account))
+            localStorage.setItem('setu-token', `trial-${Date.now()}`)
+            onSuccess(account)
+            setLoading(false)
+            return
+          }
+          setError('Unable to reach the server, or the trial account details are incorrect.')
+        }
+      } else {
+        setError(authError.message || 'Unable to continue')
+      }
       setLoading(false)
     } finally {
       setLoading(false)
@@ -100,7 +148,6 @@ function AuthModal({ mode, onClose, onSuccess }) {
           {mode === 'signup' && (
             <>
               <label>City or state<input name="city" required placeholder="City or state" /></label>
-              <label>Indian armed forces verification reference<input name="verificationReference" required placeholder="Service or dependent verification ID" /></label>
             </>
           )}
           {error && <p className="auth-error">{error}</p>}
@@ -137,6 +184,13 @@ function App() {
   useEffect(() => {
     const saved = localStorage.getItem('setu-user') || localStorage.getItem('homefront-user')
     if (saved) setUser(JSON.parse(saved))
+  }, [])
+
+  useEffect(() => {
+    try {
+      const savedMessages = JSON.parse(localStorage.getItem('setu-trial-messages') || '{}')
+      setChatMessages((current) => ({ ...savedMessages, ...current }))
+    } catch {}
   }, [])
 
   useEffect(() => {
@@ -232,17 +286,23 @@ function App() {
       setActive('Community')
       return
     }
-    const response = await fetch(`${API_URL}/api/communities/${community.key}/join`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` }
-    })
-    const data = await response.json()
-    if (response.ok) {
+    try {
+      const response = await fetch(`${API_URL}/api/communities/${community.key}/join`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      const data = await response.json()
+      if (response.ok) {
+        setJoinedCommunities((current) => [...new Set([...current, community.key])])
+        setSelectedCommunity({ ...community, ...data.community })
+        setActive('Community')
+      } else {
+        setChatError(data.message || 'Unable to join this community')
+      }
+    } catch {
       setJoinedCommunities((current) => [...new Set([...current, community.key])])
-      setSelectedCommunity({ ...community, ...data.community })
+      setSelectedCommunity(community)
       setActive('Community')
-    } else {
-      setChatError(data.message || 'Unable to join this community')
     }
   }
 
@@ -278,20 +338,37 @@ function App() {
       }
       setAttachment(null)
     } else {
-      const response = await fetch(`${API_URL}/api/communities/${selectedCommunity.key}/messages`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ text })
-      })
-      const data = await response.json()
-      if (!response.ok) {
-        setChatError(data.message || 'Your message could not be sent')
-      } else {
+      try {
+        const response = await fetch(`${API_URL}/api/communities/${selectedCommunity.key}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ text })
+        })
+        const data = await response.json()
+        if (!response.ok) {
+          setChatError(data.message || 'Your message could not be sent')
+        } else {
+          setChatMessages((current) => {
+            const key = selectedCommunity.key
+            const existing = current[key] || []
+            if (existing.some((item) => item.id === data.message.id)) return current
+            return { ...current, [key]: [...existing, data.message] }
+          })
+        }
+      } catch {
+        const message = {
+          id: `trial-${Date.now()}`,
+          name: user.name,
+          text,
+          time: new Date().toISOString(),
+          mine: true,
+        }
         setChatMessages((current) => {
           const key = selectedCommunity.key
-          const existing = current[key] || []
-          if (existing.some((item) => item.id === data.message.id)) return current
-          return { ...current, [key]: [...existing, data.message] }
+          const localMessages = [...(current[key] || []), message]
+          const saved = JSON.parse(localStorage.getItem('setu-trial-messages') || '{}')
+          localStorage.setItem('setu-trial-messages', JSON.stringify({ ...saved, [key]: localMessages }))
+          return { ...current, [key]: localMessages }
         })
       }
     }

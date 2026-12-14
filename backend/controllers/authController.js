@@ -11,8 +11,7 @@ const registerUser = async (req, res) => {
       role,
       relationship,
       city,
-      state,
-      verificationReference
+      state
     } = req.body;
 
     if (!name || !email || !password) {
@@ -44,8 +43,7 @@ const registerUser = async (req, res) => {
       role: normalizedRole,
       relationship,
       city,
-      state,
-      verificationReference
+      state
     });
 
     res.status(201).json({
