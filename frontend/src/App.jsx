@@ -210,7 +210,13 @@ function App() {
   const [selectedCommunity, setSelectedCommunity] = useState(initialGroups[0])
   const [chatMessage, setChatMessage] = useState('')
   const [chatMessages, setChatMessages] = useState({})
-  const [joinedCommunities, setJoinedCommunities] = useState([])
+  const [joinedCommunities, setJoinedCommunities] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('setu-trial-communities') || '[]')
+    } catch {
+      return []
+    }
+  })
   const [attachment, setAttachment] = useState(null)
   const [recording, setRecording] = useState(false)
   const [adminOpen, setAdminOpen] = useState(false)
@@ -236,6 +242,7 @@ function App() {
 
   useEffect(() => {
     const token = localStorage.getItem('setu-token')
+    if (token?.startsWith('trial-')) return
     fetch(`${API_URL}/api/communities`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     })
@@ -260,7 +267,7 @@ function App() {
   useEffect(() => {
     if (!user) return
     const token = localStorage.getItem('setu-token')
-    if (!token) return
+    if (!token || token.startsWith('trial-')) return
     const socket = io(API_URL, { auth: { token } })
     socket.on('community-message', (message) => {
       setChatMessages((current) => {
@@ -283,7 +290,7 @@ function App() {
   useEffect(() => {
     if (!user || !selectedCommunity) return
     const token = localStorage.getItem('setu-token')
-    if (!token) return
+    if (!token || token.startsWith('trial-')) return
     fetch(`${API_URL}/api/communities/${selectedCommunity.key}/messages`, {
       headers: { Authorization: `Bearer ${token}` }
     })
@@ -327,6 +334,17 @@ function App() {
       setActive('Community')
       return
     }
+    if (token.startsWith('trial-')) {
+      const nextJoined = [...new Set([...joinedCommunities, community.key])]
+      setJoinedCommunities(nextJoined)
+      localStorage.setItem('setu-trial-communities', JSON.stringify(nextJoined))
+      setGroups((current) => current.map((item) => item.key === community.key
+        ? { ...item, memberCount: Math.max(1, (item.memberCount || 0) + 1), isAdmin: true }
+        : item))
+      setSelectedCommunity({ ...community, memberCount: Math.max(1, (community.memberCount || 0) + 1), isAdmin: true })
+      setActive('Community')
+      return
+    }
     try {
       const response = await fetch(`${API_URL}/api/communities/${community.key}/join`, {
         method: 'POST',
@@ -358,6 +376,38 @@ function App() {
     if (!joinedCommunities.includes(selectedCommunity.key)) return
     const token = localStorage.getItem('setu-token')
     if (attachment) {
+      if (token?.startsWith('trial-')) {
+        const url = URL.createObjectURL(attachment)
+        const message = {
+          id: `trial-${Date.now()}`,
+          name: user.name,
+          text: chatMessage.trim(),
+          time: new Date().toISOString(),
+          mine: true,
+          attachment: {
+            name: attachment.name,
+            url,
+            mimeType: attachment.type,
+            size: attachment.size,
+            kind: attachment.type.startsWith('audio/') ? 'audio' : 'file',
+          },
+        }
+        setChatMessages((current) => {
+          const key = selectedCommunity.key
+          const localMessages = [...(current[key] || []), message]
+          const saved = JSON.parse(localStorage.getItem('setu-trial-messages') || '{}')
+          localStorage.setItem('setu-trial-messages', JSON.stringify({
+            ...saved,
+            [key]: localMessages.map((item) => item.attachment?.url?.startsWith('blob:')
+              ? { ...item, attachment: { ...item.attachment, url: '' } }
+              : item)
+          }))
+          return { ...current, [key]: localMessages }
+        })
+        setAttachment(null)
+        setChatMessage('')
+        return
+      }
       const form = new FormData()
       form.append('attachment', attachment)
       form.append('text', text)
@@ -445,6 +495,17 @@ function App() {
 
   const loadCommunityAdmin = async (community) => {
     const token = localStorage.getItem('setu-token')
+    if (token?.startsWith('trial-')) {
+      setCommunityMembers([{
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: 'Trial community admin',
+        isAdmin: true
+      }])
+      setAdminOpen(true)
+      return
+    }
     const response = await fetch(`${API_URL}/api/communities/${community.key}/admin`, {
       headers: { Authorization: `Bearer ${token}` }
     })
@@ -466,6 +527,13 @@ function App() {
 
   const deleteCommunityMessage = async (messageId) => {
     const token = localStorage.getItem('setu-token')
+    if (token?.startsWith('trial-')) {
+      setChatMessages((current) => ({
+        ...current,
+        [selectedCommunity.key]: (current[selectedCommunity.key] || []).filter((message) => message.id !== messageId)
+      }))
+      return
+    }
     await fetch(`${API_URL}/api/communities/${selectedCommunity.key}/messages/${messageId}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` }
@@ -654,6 +722,13 @@ function App() {
                       </div>
                     )) : <button className="leave-community" onClick={async () => {
                       const token = localStorage.getItem('setu-token')
+                      if (token?.startsWith('trial-')) {
+                        const nextJoined = joinedCommunities.filter((key) => key !== selectedCommunity.key)
+                        setJoinedCommunities(nextJoined)
+                        localStorage.setItem('setu-trial-communities', JSON.stringify(nextJoined))
+                        setAdminOpen(false)
+                        return
+                      }
                       await fetch(`${API_URL}/api/communities/${selectedCommunity.key}/leave`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
                       setJoinedCommunities((current) => current.filter((key) => key !== selectedCommunity.key))
                       setAdminOpen(false)
