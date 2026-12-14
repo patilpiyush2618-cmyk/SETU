@@ -3,8 +3,8 @@ services:
     name: setu-backend
     runtime: node
     rootDir: .
-    buildCommand: npm install
-    startCommand: npm start
+    buildCommand: npm ci --prefix backend
+    startCommand: node backend/server.js
     healthCheckPath: /api/health
     envVars:
       - key: NODE_VERSION
